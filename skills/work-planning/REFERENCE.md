@@ -96,6 +96,42 @@ Only include verification guidance relevant to the detected project type. Do not
 
 ---
 
+## Jev Model/Effort Routing
+
+Run routing after task scope, dependencies, acceptance criteria, and likely file changes are known, but before the Completeness Audit. Load the `typesafe-ai` skill and ask Jev to choose a **valid `{weight, model, effort}` tuple for each task**. Emit one Choice candidate for each supported tuple; derive all three task fields directly from Jev's selection. Do not derive effort from a fixed task-to-effort lookup or choose it yourself.
+
+Use this consistent weight rubric as judgment context:
+
+| Weight | Typical task signals |
+|--------|----------------------|
+| `low` | Small, familiar, localized, reversible change; few decisions or dependencies |
+| `medium` | Bounded multi-step work with ordinary uncertainty and verification |
+| `high` | Broad or cross-file work, meaningful dependencies, novel decisions, or costly failure |
+| `very-high` | Multiple interacting areas, substantial ambiguity, sensitive/security impact, or unusually demanding verification |
+
+Jev may weigh signals in context; these examples are calibration guidance, not a rigid formula. Include the task's kind, scope, dependencies, ambiguity, change surface, impact of failure, and verification burden in the judgment state. Batch independent task questions when practical. Do not expose invalid model/effort combinations as candidates.
+
+Routing constraints:
+
+- Allowed models: GPT-6 Luna and GPT-6 Sol only. Exclude GPT-6 Astra and other high-level models.
+- Implementation task: candidate model GPT-6 Luna, effort no higher than `max`.
+- Discussion, planning, architecture, security, review, or debugging task: candidate model GPT-6 Sol, effort no higher than `high`.
+- Other task kinds: let Jev choose Luna or Sol from supported pairs based on the task.
+- Build candidates from the active Codex environment's actual model/effort support. Never assume every effort is valid for every model.
+- Choice confidence is derived from the distribution over options; it is not a correctness guarantee. Do not invent a universal cutoff. If routing remains ambiguous, retain Jev's highest-probability allowed tuple, mark it provisional, and require confirmation before `COMPLETE`; do not substitute your own choice. Jev/API/credential failure means `pending Jev` and plan status `INCOMPLETE`, not a fabricated assignment.
+
+Add these fields to every task:
+
+```markdown
+**Task Weight:** high
+**Model/Effort:** GPT-6 Luna / High
+**Jev Routing Confidence:** 0.84
+```
+
+Record Jev's returned confidence, not a value estimated by the planner. Keep the field visible in the task file. Do not put credentials or secrets in plan artifacts. Before execution, create the delegated agent with the recorded model and effort; if the current delegation tool cannot honor that pair, stop and report the mismatch.
+
+---
+
 ## Task File Template
 
 **Filename:** `task-01.md`, `task-02.md`, etc. (sequential numbering)
@@ -114,6 +150,7 @@ Only include verification guidance relevant to the detected project type. Do not
 - **If full-stack plan**: Prioritize both E2E/browser tests and API testing collections
 - **If unknown plan**: Ask user or use the project's generic verification path
 - **If project uses unit tests for affected code**: Run relevant unit tests as optional additional verification
+- Use the declared `Model/Effort` pair when delegating this task; stop if the active delegation capability cannot honor it
 - **If no violations found**: Skip typecheck/tests, mark as passed
 - Set `**Passes:** true` after verification (or when no violations exist)
 
@@ -129,6 +166,12 @@ Only include verification guidance relevant to the detected project type. Do not
 **Category:** {route|component|hook|service|type|utility}
 
 **Description:** {Action-result, present tense, one line}
+
+**Task Weight:** {low|medium|high|very-high}
+
+**Model/Effort:** {GPT-6 Luna|GPT-6 Sol} / {Jev-selected, supported effort}
+
+**Jev Routing Confidence:** {returned 0.00-1.00 value}
 
 **Files Affected:**
 
@@ -152,6 +195,9 @@ Only include verification guidance relevant to the detected project type. Do not
 | **Passes** | `false`, `true`, or `skipped - {reason}` | ✓ Always |
 | **Category** | `route`, `component`, `hook`, `service`, `type`, `utility` | ✓ Always |
 | **Description** | Action-result, present tense, one line | ✓ Always |
+| **Task Weight** | `low`, `medium`, `high`, or `very-high`; determined with Jev | ✓ Always |
+| **Model/Effort** | Jev-selected supported pair under the task-kind ceilings | ✓ Always |
+| **Jev Routing Confidence** | Confidence returned with Jev's Choice answer | ✓ Always |
 | **Files Affected** | List of specific file paths | ✓ Always |
 | **Steps** | Imperative verbs, checklist format | ✓ Always |
 
@@ -395,6 +441,9 @@ Migrate customer list page from inline table to useTableFactory hook for consist
 - [ ] Description uses action-result format
 - [ ] Steps use imperative verbs
 - [ ] Files Affected lists specific paths
+- [ ] Every task has Jev-selected Task Weight, Model/Effort, and returned routing confidence
+- [ ] Every model/effort pair is supported by the active environment and respects task-kind ceilings
+- [ ] Missing/failed Jev routing is explicit; pending routing keeps the plan `INCOMPLETE`
 - [ ] Passes starts as `false`
 - [ ] Refactoring constraints included (if refactor plan)
 
